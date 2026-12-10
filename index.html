@@ -102,6 +102,8 @@
     .freq-option .favorite { width: 36px; min-height: 36px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--muted); box-shadow: none; font-size: 1.15rem; }
     .freq-option .favorite.active { color: var(--amber); border-color: rgba(255,204,102,.4); background: rgba(255,204,102,.08); }
     .tone-warning { margin: 12px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.45; }
+    .tone-error { display: none; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; color: #ffb1b1; background: rgba(255,124,124,.1); font-size: .8rem; line-height: 1.4; }
+    .tone-error.show { display: block; }
 
     .reading { padding: 24px 20px 18px; text-align: center; }
     .eyebrow { color: var(--muted); font-size: .78rem; letter-spacing: .11em; text-transform: uppercase; font-weight: 700; }
@@ -279,6 +281,7 @@
         <div class="cycle-display"><span id="cycleLabel">Tempo de reprodução</span><strong id="cycleTimer">00:00</strong></div>
         <button id="stopToneButton" class="stop-tone" type="button" disabled>Parar</button>
       </div>
+      <audio id="toneAudio" loop playsinline preload="auto"></audio>
 
       <div class="volume-control">
         <div class="volume-row"><span>Volume do gerador</span><strong id="volumeValue">12%</strong></div>
@@ -286,6 +289,7 @@
       </div>
 
       <div id="frequencyList" class="frequency-list" aria-label="Frequências disponíveis"></div>
+      <p id="toneError" class="tone-error" role="alert"></p>
       <p class="tone-warning">Comece com volume baixo. Tons contínuos podem ficar desconfortáveis; pare se sentir dor, pressão, zumbido ou tontura. O loop funciona enquanto a página permanecer aberta e ativa.</p>
     </section>
 
@@ -414,7 +418,8 @@
       selectedClaim: document.querySelector('#selectedClaim'), durationButtons: document.querySelector('#durationButtons'),
       stopToneButton: document.querySelector('#stopToneButton'),
       cycleLabel: document.querySelector('#cycleLabel'), cycleTimer: document.querySelector('#cycleTimer'),
-      toneVolume: document.querySelector('#toneVolume'), volumeValue: document.querySelector('#volumeValue')
+      toneVolume: document.querySelector('#toneVolume'), volumeValue: document.querySelector('#volumeValue'),
+      toneAudio: document.querySelector('#toneAudio'), toneError: document.querySelector('#toneError')
     });
 
     const frequencyReferences = [
@@ -435,7 +440,7 @@
     ];
 
     let selectedToneHz = 852;
-    let toneContext = null, toneOscillator = null, toneGain = null, toneStartedAt = 0, toneTicker = null, toneDurationMs = null;
+    let toneStartedAt = 0, toneTicker = null, toneDurationMs = null, toneObjectUrl = null;
     let favorites = new Set(JSON.parse(localStorage.getItem('frequency-favorites') || '[]'));
 
     function referenceFor(hz) { return frequencyReferences.find(item => item.hz === hz); }
@@ -470,10 +475,7 @@
       els.selectedFrequency.textContent = formatHz(hz);
       els.selectedTitle.textContent = item.title;
       els.selectedClaim.textContent = `${item.claim} ${item.evidence}`;
-      if (toneOscillator && toneContext) {
-        toneOscillator.frequency.setTargetAtTime(hz, toneContext.currentTime, .025);
-        toneStartedAt = performance.now();
-      }
+      if (!els.toneAudio.paused) stopTone(false);
       renderFrequencyList();
       updateToneTimer();
     }
@@ -486,41 +488,39 @@
     }
 
     async function startTone(durationMs) {
-      if (toneOscillator) {
-        stopTone(false);
-        await new Promise(resolve => setTimeout(resolve, 360));
+      if (!els.toneAudio.paused) stopTone(false);
+      clearToneError();
+      try {
+        if (toneObjectUrl) URL.revokeObjectURL(toneObjectUrl);
+        toneObjectUrl = createToneWavUrl(selectedToneHz);
+        els.toneAudio.src = toneObjectUrl;
+        els.toneAudio.loop = true;
+        els.toneAudio.muted = false;
+        els.toneAudio.volume = Math.min(1, Number(els.toneVolume.value) / 30);
+        els.toneAudio.load();
+        await els.toneAudio.play();
+        toneStartedAt = performance.now();
+        toneDurationMs = durationMs;
+        els.stopToneButton.disabled = false;
+        [...els.durationButtons.querySelectorAll('button')].forEach(button => {
+          const buttonDuration = button.dataset.playDuration === 'unlimited' ? null : Number(button.dataset.playDuration);
+          button.classList.toggle('active', buttonDuration === durationMs);
+        });
+        clearInterval(toneTicker);
+        toneTicker = setInterval(updateToneTimer, 250);
+        updateToneTimer();
+      } catch (error) {
+        showToneError('O celular bloqueou o áudio. Aumente o volume de mídia, desative o modo silencioso e toque novamente no botão de reprodução.');
+        els.cycleLabel.textContent = 'Áudio bloqueado pelo navegador';
+        els.cycleTimer.textContent = '00:00';
       }
-      toneContext = new (window.AudioContext || window.webkitAudioContext)();
-      await toneContext.resume();
-      toneOscillator = toneContext.createOscillator();
-      toneGain = toneContext.createGain();
-      toneOscillator.type = 'sine';
-      toneOscillator.frequency.value = selectedToneHz;
-      toneGain.gain.value = 0;
-      toneOscillator.connect(toneGain).connect(toneContext.destination);
-      toneOscillator.start();
-      toneGain.gain.linearRampToValueAtTime(Number(els.toneVolume.value) / 100, toneContext.currentTime + .5);
-      toneStartedAt = performance.now();
-      toneDurationMs = durationMs;
-      els.stopToneButton.disabled = false;
-      [...els.durationButtons.querySelectorAll('button')].forEach(button => {
-        const buttonDuration = button.dataset.playDuration === 'unlimited' ? null : Number(button.dataset.playDuration);
-        button.classList.toggle('active', buttonDuration === durationMs);
-      });
-      toneTicker = setInterval(updateToneTimer, 250);
-      updateToneTimer();
     }
 
     function stopTone(completed = false) {
-      if (!toneContext || !toneOscillator) return;
-      const context = toneContext, oscillator = toneOscillator, gain = toneGain;
-      toneContext = toneOscillator = toneGain = null;
+      if (els.toneAudio.paused && !toneTicker) return;
+      els.toneAudio.pause();
+      els.toneAudio.currentTime = 0;
       clearInterval(toneTicker); toneTicker = null;
-      gain.gain.cancelScheduledValues(context.currentTime);
-      gain.gain.setValueAtTime(gain.gain.value, context.currentTime);
-      gain.gain.linearRampToValueAtTime(0, context.currentTime + .25);
-      oscillator.stop(context.currentTime + .27);
-      setTimeout(() => context.close(), 350);
       els.stopToneButton.disabled = true;
       [...els.durationButtons.querySelectorAll('button')].forEach(button => button.classList.remove('active'));
       els.cycleLabel.textContent = completed ? 'Reprodução concluída' : 'Reprodução parada';
@@ -528,7 +528,7 @@
     }
 
     function updateToneTimer() {
-      if (!toneOscillator) return;
+      if (els.toneAudio.paused) return;
       const elapsedMs = performance.now() - toneStartedAt;
       const elapsedSeconds = Math.floor(elapsedMs / 1000);
       if (toneDurationMs !== null && elapsedMs >= toneDurationMs) {
@@ -539,6 +539,35 @@
       const limitLabel = toneDurationMs === null ? 'sem limite' : `de ${formatPlaybackTime(Math.floor(toneDurationMs / 1000))}`;
       els.cycleLabel.textContent = `Tempo decorrido · ${limitLabel}`;
       els.cycleTimer.textContent = formatPlaybackTime(elapsedSeconds);
+    }
+
+    function createToneWavUrl(frequency) {
+      const sampleRate = 44100;
+      const seconds = 10;
+      const sampleCount = sampleRate * seconds;
+      const dataLength = sampleCount * 2;
+      const buffer = new ArrayBuffer(44 + dataLength);
+      const view = new DataView(buffer);
+      const writeText = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+      writeText(0, 'RIFF'); view.setUint32(4, 36 + dataLength, true); writeText(8, 'WAVE');
+      writeText(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeText(36, 'data'); view.setUint32(40, dataLength, true);
+      const amplitude = 0.25 * 32767;
+      for (let i = 0; i < sampleCount; i++) {
+        view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * frequency * i / sampleRate) * amplitude), true);
+      }
+      return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+    }
+
+    function showToneError(message) {
+      els.toneError.textContent = message;
+      els.toneError.classList.add('show');
+    }
+
+    function clearToneError() {
+      els.toneError.textContent = '';
+      els.toneError.classList.remove('show');
     }
 
     function formatPlaybackTime(totalSeconds) {
@@ -573,7 +602,7 @@
     els.stopToneButton.addEventListener('click', () => stopTone(false));
     els.toneVolume.addEventListener('input', () => {
       els.volumeValue.textContent = `${els.toneVolume.value}%`;
-      if (toneGain && toneContext) toneGain.gain.setTargetAtTime(Number(els.toneVolume.value) / 100, toneContext.currentTime, .03);
+      els.toneAudio.volume = Math.min(1, Number(els.toneVolume.value) / 30);
     });
 
     renderFrequencyList();
@@ -843,7 +872,7 @@
     window.addEventListener('resize', () => analyser ? resizeCanvas() : drawIdle());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && analyser) stop();
-      if (document.hidden && toneOscillator) stopTone();
+      if (document.hidden && !els.toneAudio.paused) stopTone();
     });
     drawIdle();
   </script>
