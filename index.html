@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#081117">
+  <meta name="description" content="Meça a frequência dominante de caixas de som e fones usando o microfone do celular.">
+  <title>Analisador de Frequência</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #081117;
+      --panel: #101d25;
+      --panel-2: #142630;
+      --line: rgba(200, 231, 239, .13);
+      --text: #f2fbfc;
+      --muted: #9ab0b8;
+      --cyan: #53e3d1;
+      --cyan-soft: rgba(83, 227, 209, .16);
+      --amber: #ffcc66;
+      --red: #ff7c7c;
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 85% 0%, rgba(50, 159, 154, .16), transparent 33rem),
+        var(--bg);
+      color: var(--text);
+      padding: max(18px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+    }
+
+    main { width: min(100%, 680px); margin: 0 auto; }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      margin: 4px 2px 20px;
+    }
+
+    .mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      background: var(--cyan-soft);
+      border: 1px solid rgba(83, 227, 209, .35);
+      color: var(--cyan);
+      flex: 0 0 auto;
+    }
+
+    .mark svg { width: 27px; height: 27px; }
+    h1 { font-size: clamp(1.28rem, 5vw, 1.65rem); margin: 0 0 2px; letter-spacing: -.025em; }
+    header p { margin: 0; color: var(--muted); font-size: .9rem; }
+
+    .card {
+      background: linear-gradient(150deg, rgba(20, 38, 48, .98), rgba(12, 26, 34, .98));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .22);
+    }
+
+    .tone-panel { padding: 20px; margin-bottom: 14px; }
+    .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .section-heading h2 { margin: 0 0 4px; font-size: 1.08rem; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+    .loop-badge { padding: 6px 9px; border-radius: 999px; color: var(--cyan); background: var(--cyan-soft); font-size: .72rem; font-weight: 800; white-space: nowrap; }
+    .favorites-wrap { margin-top: 16px; }
+    .favorites-label { color: var(--muted); font-size: .76rem; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
+    .favorite-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .favorite-chip { width: auto; min-height: 36px; margin: 0; padding: 7px 11px; border: 1px solid rgba(83,227,209,.34); border-radius: 999px; background: transparent; color: var(--cyan); box-shadow: none; font-size: .82rem; }
+    .favorite-empty { color: var(--muted); font-size: .82rem; }
+    .selected-tone { margin-top: 16px; padding: 16px; border: 1px solid rgba(83,227,209,.27); border-radius: 17px; background: var(--cyan-soft); }
+    .selected-frequency { color: var(--cyan); font-size: 2.1rem; line-height: 1; font-weight: 820; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .selected-tone h3 { margin: 8px 0 5px; font-size: 1rem; }
+    .selected-tone p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+    .duration-buttons { display: grid; gap: 8px; margin-top: 14px; }
+    .duration-buttons button { margin: 0; min-height: 49px; padding: 10px; font-size: .9rem; }
+    .duration-buttons button.active { background: var(--cyan); color: #04201d; border-color: var(--cyan); }
+    .playback-panel { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin-top: 10px; }
+    .cycle-display { display: grid; place-items: start; min-height: 58px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 15px; background: rgba(3,12,17,.38); text-align: left; }
+    .cycle-display span { display: block; color: var(--muted); font-size: .72rem; }
+    .cycle-display strong { display: block; margin-top: 2px; color: var(--cyan); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+    .stop-tone { width: auto; min-height: 58px; margin: 0; padding: 10px 15px; background: transparent; color: var(--red); border: 1px solid rgba(255,124,124,.4); box-shadow: none; }
+    .stop-tone:disabled { opacity: .38; cursor: default; }
+    .volume-control { margin-top: 14px; }
+    .volume-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .8rem; font-weight: 650; }
+    input[type="range"] { padding: 0; margin-top: 8px; height: 22px; accent-color: var(--cyan); background: transparent; border: 0; box-shadow: none; }
+    .frequency-list { display: grid; gap: 8px; margin-top: 16px; max-height: 390px; overflow: auto; padding-right: 3px; }
+    .freq-option { display: grid; grid-template-columns: 65px 1fr 39px; align-items: center; gap: 10px; width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 14px; background: rgba(3,12,17,.3); cursor: pointer; }
+    .freq-option.selected { border-color: rgba(83,227,209,.58); background: rgba(83,227,209,.1); }
+    .freq-hz { color: var(--cyan); font-weight: 800; font-variant-numeric: tabular-nums; }
+    .freq-copy strong { display: block; color: var(--text); font-size: .84rem; }
+    .freq-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: .75rem; line-height: 1.3; }
+    .freq-option .favorite { width: 36px; min-height: 36px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 11px; background: transparent; color: var(--muted); box-shadow: none; font-size: 1.15rem; }
+    .freq-option .favorite.active { color: var(--amber); border-color: rgba(255,204,102,.4); background: rgba(255,204,102,.08); }
+    .tone-warning { margin: 12px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.45; }
+
+    .reading { padding: 24px 20px 18px; text-align: center; }
+    .eyebrow { color: var(--muted); font-size: .78rem; letter-spacing: .11em; text-transform: uppercase; font-weight: 700; }
+    .frequency { margin: 7px 0 6px; font-size: clamp(3.5rem, 18vw, 6.7rem); line-height: .97; font-variant-numeric: tabular-nums; letter-spacing: -.065em; font-weight: 760; }
+    .frequency small { font-size: .24em; letter-spacing: 0; color: var(--muted); margin-left: .16em; font-weight: 650; }
+
+    .status {
+      min-height: 34px;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(154, 176, 184, .08);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: .9rem;
+    }
+
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 14px currentColor; }
+    .status.good { color: var(--cyan); background: var(--cyan-soft); }
+    .status.near { color: var(--amber); background: rgba(255, 204, 102, .12); }
+    .status.off { color: var(--red); background: rgba(255, 124, 124, .11); }
+
+    .meter {
+      height: 7px;
+      margin: 20px 2px 0;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255,255,255,.07);
+    }
+    .meter > span { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #2ab2a6, var(--cyan)); border-radius: inherit; transition: width .12s linear; }
+    .level-label { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font-size: .75rem; }
+
+    .chart-wrap { margin-top: 14px; padding: 15px 12px 10px; }
+    .chart-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 6px 10px; }
+    .chart-head strong { font-size: .93rem; }
+    .chart-head span { color: var(--muted); font-size: .76rem; }
+    canvas { width: 100%; height: 190px; display: block; border-radius: 14px; background: rgba(3, 12, 17, .62); }
+
+    .controls { margin-top: 14px; padding: 18px; }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { display: grid; gap: 7px; color: var(--muted); font-size: .85rem; font-weight: 650; }
+    .input-wrap { position: relative; }
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: rgba(3, 12, 17, .55);
+      border-radius: 13px;
+      color: var(--text);
+      padding: 13px 46px 13px 13px;
+      font: inherit;
+      font-size: 1rem;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    input:focus { border-color: rgba(83, 227, 209, .65); box-shadow: 0 0 0 3px rgba(83, 227, 209, .1); }
+    .unit { position: absolute; right: 13px; top: 50%; translate: 0 -50%; color: var(--muted); font-size: .82rem; }
+
+    button {
+      width: 100%;
+      border: 0;
+      margin-top: 16px;
+      min-height: 54px;
+      border-radius: 15px;
+      background: var(--cyan);
+      color: #04201d;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(83, 227, 209, .19);
+    }
+    button:active { transform: translateY(1px); }
+    button.stop { background: #d9e8eb; color: #112028; box-shadow: none; }
+    button:disabled { opacity: .55; cursor: wait; }
+
+    .error { display: none; margin: 12px 2px 0; color: #ffaaaa; font-size: .88rem; line-height: 1.45; }
+    .error.show { display: block; }
+
+    .test-card { margin-top: 14px; padding: 20px; }
+    .test-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .test-top h2 { margin: 0 0 3px; font-size: 1rem; }
+    .test-top p { margin: 0; color: var(--muted); font-size: .82rem; }
+    .timer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 15px; }
+    .timer-box { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: rgba(3,12,17,.38); text-align: center; }
+    .timer-box span { display: block; margin-bottom: 3px; color: var(--muted); font-size: .75rem; font-weight: 700; }
+    .timer { display: block; font-size: 1.65rem; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+    .timer.remaining { color: var(--cyan); }
+    .progress { height: 9px; margin-top: 15px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.07); }
+    .progress > span { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #2ab2a6, var(--cyan)); transition: width .2s linear; }
+    button.secondary { margin-top: 14px; background: transparent; color: var(--cyan); border: 1px solid rgba(83,227,209,.4); box-shadow: none; }
+    button.secondary.running { color: #ffb1b1; border-color: rgba(255,124,124,.42); }
+
+    .result { display: none; margin-top: 14px; padding: 21px; }
+    .result.show { display: block; }
+    .result-label { color: var(--muted); font-size: .78rem; font-weight: 750; text-transform: uppercase; letter-spacing: .1em; }
+    .average { margin: 5px 0 14px; color: var(--cyan); font-size: clamp(2.7rem, 14vw, 4.5rem); line-height: 1; font-weight: 800; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+    .average small { color: var(--muted); font-size: .27em; letter-spacing: 0; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat { padding: 11px 8px; border: 1px solid var(--line); border-radius: 13px; text-align: center; background: rgba(3,12,17,.35); }
+    .stat span { display: block; color: var(--muted); font-size: .72rem; }
+    .stat strong { display: block; margin-top: 3px; font-size: .93rem; font-variant-numeric: tabular-nums; }
+    .meaning { margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .meaning h3 { margin: 0 0 7px; font-size: .95rem; }
+    .meaning p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.55; }
+    .meaning p + p { margin-top: 8px; }
+    .meaning a { color: var(--cyan); }
+    .comparison { margin-top: 15px; padding: 15px; border: 1px solid rgba(83,227,209,.27); border-radius: 16px; background: var(--cyan-soft); }
+    .comparison-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .comparison-label { color: var(--muted); font-size: .75rem; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
+    .comparison-frequency { margin-top: 3px; color: var(--cyan); font-size: 1.55rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .match-badge { padding: 6px 9px; border-radius: 999px; background: rgba(83,227,209,.14); color: var(--cyan); font-size: .74rem; font-weight: 800; white-space: nowrap; }
+    .comparison h3 { margin: 13px 0 5px; font-size: .95rem; }
+    .comparison p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+    .evidence { margin-top: 9px !important; padding-top: 9px; border-top: 1px solid rgba(83,227,209,.18); }
+    details.reference-table { margin-top: 14px; padding: 0 15px; }
+    details.reference-table summary { padding: 15px 0; color: var(--text); font-size: .9rem; font-weight: 750; cursor: pointer; }
+    .reference-list { display: grid; gap: 8px; padding: 0 0 15px; }
+    .reference-row { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; line-height: 1.35; }
+    .reference-row strong { color: var(--cyan); font-variant-numeric: tabular-nums; }
+
+    .help { margin-top: 14px; padding: 18px 19px; }
+    .help h2 { font-size: 1rem; margin: 0 0 11px; }
+    .help ol { margin: 0; padding-left: 1.25rem; color: var(--muted); line-height: 1.55; font-size: .9rem; }
+    .help li + li { margin-top: 7px; }
+    .note { margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 13px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+
+    @media (min-width: 600px) {
+      body { padding-left: 24px; padding-right: 24px; }
+      .reading { padding: 30px 28px 22px; }
+      canvas { height: 230px; }
+      .controls, .help { padding: 22px; }
+      .duration-buttons { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none"><path d="M3 17h4l3-8 5 15 4-18 4 11h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <h1>Analisador de frequência</h1>
+        <p>Use o microfone do celular</p>
+      </div>
+    </header>
+
+    <section class="card tone-panel">
+      <div class="section-heading">
+        <div><h2>Gerador de tons</h2><p>Escolha uma frequência, reproduza e teste a saída da caixa.</p></div>
+        <span class="loop-badge">5 min · 15 min · sem limite</span>
+      </div>
+
+      <div class="favorites-wrap">
+        <div class="favorites-label">Favoritos</div>
+        <div id="favoriteChips" class="favorite-chips"><span class="favorite-empty">Nenhum favorito ainda</span></div>
+      </div>
+
+      <div class="selected-tone">
+        <div id="selectedFrequency" class="selected-frequency">852 Hz</div>
+        <h3 id="selectedTitle">Solfeggio — intuição</h3>
+        <p id="selectedClaim">É associada a intuição, clareza mental, sabedoria e ordem espiritual. Alegação sem comprovação científica.</p>
+      </div>
+
+      <div id="durationButtons" class="duration-buttons">
+        <button type="button" data-play-duration="300000">Reproduzir 5 minutos</button>
+        <button type="button" data-play-duration="900000">Reproduzir 15 minutos</button>
+        <button type="button" data-play-duration="unlimited">Reproduzir sem limite</button>
+      </div>
+      <div class="playback-panel">
+        <div class="cycle-display"><span id="cycleLabel">Tempo de reprodução</span><strong id="cycleTimer">00:00</strong></div>
+        <button id="stopToneButton" class="stop-tone" type="button" disabled>Parar</button>
+      </div>
+
+      <div class="volume-control">
+        <div class="volume-row"><span>Volume do gerador</span><strong id="volumeValue">12%</strong></div>
+        <input id="toneVolume" type="range" min="0" max="30" value="12" aria-label="Volume do gerador">
+      </div>
+
+      <div id="frequencyList" class="frequency-list" aria-label="Frequências disponíveis"></div>
+      <p class="tone-warning">Comece com volume baixo. Tons contínuos podem ficar desconfortáveis; pare se sentir dor, pressão, zumbido ou tontura. O loop funciona enquanto a página permanecer aberta e ativa.</p>
+    </section>
+
+    <section class="card reading" aria-live="polite">
+      <div class="eyebrow">Frequência dominante</div>
+      <div class="frequency"><span id="frequency">—</span><small>Hz</small></div>
+      <div id="status" class="status"><span class="status-dot"></span><span id="statusText">Aguardando medição</span></div>
+      <div class="meter" aria-label="Nível de entrada"><span id="meterFill"></span></div>
+      <div class="level-label"><span>Sinal do microfone</span><span id="levelText">— dB</span></div>
+    </section>
+
+    <section class="card chart-wrap">
+      <div class="chart-head"><strong>Espectro ao vivo</strong><span>20–2.000 Hz</span></div>
+      <canvas id="spectrum" aria-label="Gráfico do espectro de frequências"></canvas>
+    </section>
+
+    <section class="card controls">
+      <div class="fields">
+        <label>Frequência esperada
+          <span class="input-wrap"><input id="target" type="number" inputmode="decimal" min="20" max="2000" step="1" value="852"><span class="unit">Hz</span></span>
+        </label>
+        <label>Tolerância
+          <span class="input-wrap"><input id="tolerance" type="number" inputmode="decimal" min="1" max="20" step="1" value="3"><span class="unit">± Hz</span></span>
+        </label>
+      </div>
+      <button id="toggle" type="button">Iniciar análise</button>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+
+    <section class="card test-card">
+      <div class="test-top">
+        <div><h2>Teste de estabilidade</h2><p>Média durante 1 minuto</p></div>
+        <div id="testState" class="eyebrow">Pronto</div>
+      </div>
+      <div class="timer-grid" aria-live="polite">
+        <div class="timer-box"><span>Tempo decorrido</span><strong id="elapsedTimer" class="timer">00:00</strong></div>
+        <div class="timer-box"><span>Tempo restante</span><strong id="remainingTimer" class="timer remaining">01:00</strong></div>
+      </div>
+      <div class="progress" aria-label="Progresso do teste"><span id="progressFill"></span></div>
+      <button id="testButton" class="secondary" type="button">Começar teste de 1 minuto</button>
+    </section>
+
+    <section id="result" class="card result" aria-live="polite">
+      <div class="result-label">Média da frequência</div>
+      <div class="average"><span id="average">—</span> <small>Hz</small></div>
+      <div class="stats">
+        <div class="stat"><span>Mínima</span><strong id="minimum">—</strong></div>
+        <div class="stat"><span>Máxima</span><strong id="maximum">—</strong></div>
+        <div class="stat"><span>Variação</span><strong id="variation">—</strong></div>
+      </div>
+      <div class="comparison">
+        <div class="comparison-head">
+          <div><div class="comparison-label">Referência mais próxima</div><div id="referenceFrequency" class="comparison-frequency">—</div></div>
+          <span id="matchBadge" class="match-badge">—</span>
+        </div>
+        <h3 id="referenceTitle">Comparação indisponível</h3>
+        <p id="referenceClaim"></p>
+        <p id="referenceEvidence" class="evidence"></p>
+      </div>
+      <div class="meaning">
+        <h3>O que essa frequência faz?</h3>
+        <p id="meaningText"></p>
+        <p>Uma frequência de 852 Hz faz o alto-falante e o ar vibrarem 852 vezes por segundo, produzindo um tom agudo audível. A frequência determina a altura do som; o risco para a audição depende principalmente do volume e do tempo de exposição.</p>
+        <p>Não há comprovação científica de um efeito especial de 852 Hz sobre sabedoria, cura ou consciência. Sensações de relaxamento são pessoais e também podem ocorrer com outros sons agradáveis. <a href="https://www.who.int/news-room/questions-and-answers/item/deafness-and-hearing-loss-safe-listening" target="_blank" rel="noopener">Orientações de audição segura da OMS</a>.</p>
+      </div>
+    </section>
+
+    <details class="card reference-table">
+      <summary>Ver tabela usada na comparação</summary>
+      <div class="reference-list">
+        <div class="reference-row"><strong>40 Hz</strong><span>Estimulação gama, atenção e memória; pesquisa preliminar, não é tratamento estabelecido.</span></div>
+        <div class="reference-row"><strong>111 Hz</strong><span>Meditação e estados alterados; alegação sem comprovação específica.</span></div>
+        <div class="reference-row"><strong>136,1 Hz</strong><span>“Frequência OM”, meditação e relaxamento; associação espiritual.</span></div>
+        <div class="reference-row"><strong>174 Hz</strong><span>Alívio da dor, segurança e aterramento; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>285 Hz</strong><span>Regeneração de tecidos; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>396 Hz</strong><span>Libertação de medo e culpa; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>417 Hz</strong><span>Mudança e superação do passado; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>432 Hz</strong><span>Afinação “natural”, relaxamento e conexão com a natureza; evidência limitada.</span></div>
+        <div class="reference-row"><strong>440 Hz</strong><span>Referência musical padrão para a nota Lá; nenhum efeito mental especial conhecido.</span></div>
+        <div class="reference-row"><strong>528 Hz</strong><span>“Frequência do amor”, transformação e reparação do DNA; alegações sem evidência robusta.</span></div>
+        <div class="reference-row"><strong>639 Hz</strong><span>Relacionamentos, empatia e comunicação; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>741 Hz</strong><span>Limpeza, “desintoxicação” e expressão; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>852 Hz</strong><span>Intuição, clareza e sabedoria; alegação Solfeggio sem comprovação.</span></div>
+        <div class="reference-row"><strong>963 Hz</strong><span>Consciência elevada e conexão espiritual; alegação Solfeggio sem comprovação.</span></div>
+      </div>
+    </details>
+
+    <section class="card help">
+      <h2>Como medir</h2>
+      <ol>
+        <li>Reproduza o tom em outro aparelho conectado à caixa ou ao fone.</li>
+        <li>Toque em “Iniciar análise” e permita o uso do microfone.</li>
+        <li>Aproxime o celular da caixa. Para fones, aproxime o microfone da concha sem aumentar muito o volume.</li>
+        <li>O resultado estará correto quando a leitura permanecer próxima de 852 Hz.</li>
+      </ol>
+      <p class="note">Esta ferramenta identifica frequências, mas não substitui um equipamento calibrado para medir volume seguro ou resposta acústica profissional.</p>
+    </section>
+  </main>
+
+  <script>
+    const els = {
+      frequency: document.querySelector('#frequency'), status: document.querySelector('#status'),
+      statusText: document.querySelector('#statusText'), meterFill: document.querySelector('#meterFill'),
+      levelText: document.querySelector('#levelText'), canvas: document.querySelector('#spectrum'),
+      target: document.querySelector('#target'), tolerance: document.querySelector('#tolerance'),
+      toggle: document.querySelector('#toggle'), error: document.querySelector('#error'),
+      testButton: document.querySelector('#testButton'), testState: document.querySelector('#testState'),
+      elapsedTimer: document.querySelector('#elapsedTimer'), remainingTimer: document.querySelector('#remainingTimer'),
+      progressFill: document.querySelector('#progressFill'), result: document.querySelector('#result'),
+      average: document.querySelector('#average'), minimum: document.querySelector('#minimum'),
+      maximum: document.querySelector('#maximum'), variation: document.querySelector('#variation'),
+      meaningText: document.querySelector('#meaningText')
+    };
+
+    Object.assign(els, {
+      referenceFrequency: document.querySelector('#referenceFrequency'),
+      matchBadge: document.querySelector('#matchBadge'),
+      referenceTitle: document.querySelector('#referenceTitle'),
+      referenceClaim: document.querySelector('#referenceClaim'),
+      referenceEvidence: document.querySelector('#referenceEvidence')
+    });
+
+    Object.assign(els, {
+      favoriteChips: document.querySelector('#favoriteChips'), frequencyList: document.querySelector('#frequencyList'),
+      selectedFrequency: document.querySelector('#selectedFrequency'), selectedTitle: document.querySelector('#selectedTitle'),
+      selectedClaim: document.querySelector('#selectedClaim'), durationButtons: document.querySelector('#durationButtons'),
+      stopToneButton: document.querySelector('#stopToneButton'),
+      cycleLabel: document.querySelector('#cycleLabel'), cycleTimer: document.querySelector('#cycleTimer'),
+      toneVolume: document.querySelector('#toneVolume'), volumeValue: document.querySelector('#volumeValue')
+    });
+
+    const frequencyReferences = [
+      { hz: 40, title: 'Estimulação auditiva gama', claim: 'É associada a atenção, memória e sincronização de atividade cerebral gama.', evidence: 'Há pesquisa preliminar, inclusive em cognição, mas não é um tratamento médico estabelecido.' },
+      { hz: 111, title: 'Meditação', claim: 'É divulgada para meditação, endorfinas e estados alterados de consciência.', evidence: 'Associação popular com evidência científica insuficiente.' },
+      { hz: 136.1, title: 'Frequência OM', claim: 'É associada a relaxamento, meditação e práticas espirituais.', evidence: 'Associação espiritual; não há efeito terapêutico específico comprovado.' },
+      { hz: 174, title: 'Solfeggio — aterramento', claim: 'É divulgada para segurança, aterramento e alívio da dor.', evidence: 'Alegação Solfeggio sem comprovação científica específica.' },
+      { hz: 285, title: 'Solfeggio — regeneração', claim: 'É divulgada para regeneração de tecidos e recuperação física.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 396, title: 'Solfeggio — libertação', claim: 'É associada à libertação de medo e culpa.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 417, title: 'Solfeggio — mudança', claim: 'É associada a mudanças e superação de experiências passadas.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 432, title: 'Afinação alternativa', claim: 'É divulgada como afinação natural, relaxante e conectada à natureza.', evidence: 'Existem estudos pequenos, mas nenhuma evidência robusta de propriedade especial.' },
+      { hz: 440, title: 'Afinação musical padrão', claim: 'É a referência internacional mais usada para afinar a nota Lá.', evidence: 'É uma convenção musical; nenhum efeito mental especial é conhecido.' },
+      { hz: 528, title: 'Solfeggio — transformação', claim: 'É chamada de “frequência do amor” e associada a transformação e reparação do DNA.', evidence: 'As alegações de cura e reparação do DNA não têm evidência robusta.' },
+      { hz: 639, title: 'Solfeggio — relacionamentos', claim: 'É associada a empatia, comunicação e harmonia nos relacionamentos.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 741, title: 'Solfeggio — expressão', claim: 'É associada a limpeza, “desintoxicação” e expressão pessoal.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 852, title: 'Solfeggio — intuição', claim: 'É associada a intuição, clareza mental, sabedoria e ordem espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
+      { hz: 963, title: 'Solfeggio — consciência', claim: 'É associada a consciência elevada, glândula pineal e conexão espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.' }
+    ];
+
+    let selectedToneHz = 852;
+    let toneContext = null, toneOscillator = null, toneGain = null, toneStartedAt = 0, toneTicker = null, toneDurationMs = null;
+    let favorites = new Set(JSON.parse(localStorage.getItem('frequency-favorites') || '[]'));
+
+    function referenceFor(hz) { return frequencyReferences.find(item => item.hz === hz); }
+
+    function formatHz(hz) { return `${String(hz).replace('.', ',')} Hz`; }
+
+    function shortClaim(item) {
+      return item.claim.replace(/^É (divulgada como|divulgada para|associada a|chamada de) /, '').replace(/^É a /, '');
+    }
+
+    function renderFrequencyList() {
+      els.frequencyList.innerHTML = frequencyReferences.map(item => `
+        <div class="freq-option${item.hz === selectedToneHz ? ' selected' : ''}" data-hz="${item.hz}" role="button" tabindex="0" aria-label="Selecionar ${item.hz} Hz">
+          <span class="freq-hz">${String(item.hz).replace('.', ',')} Hz</span>
+          <span class="freq-copy"><strong>${item.title}</strong><span>${shortClaim(item)}</span></span>
+          <button class="favorite${favorites.has(item.hz) ? ' active' : ''}" type="button" data-favorite="${item.hz}" aria-label="${favorites.has(item.hz) ? 'Remover dos' : 'Adicionar aos'} favoritos">${favorites.has(item.hz) ? '★' : '☆'}</button>
+        </div>`).join('');
+    }
+
+    function renderFavorites() {
+      const items = frequencyReferences.filter(item => favorites.has(item.hz));
+      els.favoriteChips.innerHTML = items.length
+        ? items.map(item => `<button class="favorite-chip" type="button" data-chip="${item.hz}">★ ${formatHz(item.hz)}</button>`).join('')
+        : '<span class="favorite-empty">Nenhum favorito ainda</span>';
+    }
+
+    function selectTone(hz) {
+      const item = referenceFor(hz);
+      if (!item) return;
+      selectedToneHz = hz;
+      els.target.value = String(hz);
+      els.selectedFrequency.textContent = formatHz(hz);
+      els.selectedTitle.textContent = item.title;
+      els.selectedClaim.textContent = `${item.claim} ${item.evidence}`;
+      if (toneOscillator && toneContext) {
+        toneOscillator.frequency.setTargetAtTime(hz, toneContext.currentTime, .025);
+        toneStartedAt = performance.now();
+      }
+      renderFrequencyList();
+      updateToneTimer();
+    }
+
+    function toggleFavorite(hz) {
+      if (favorites.has(hz)) favorites.delete(hz); else favorites.add(hz);
+      localStorage.setItem('frequency-favorites', JSON.stringify([...favorites]));
+      renderFrequencyList();
+      renderFavorites();
+    }
+
+    async function startTone(durationMs) {
+      if (toneOscillator) {
+        stopTone(false);
+        await new Promise(resolve => setTimeout(resolve, 360));
+      }
+      toneContext = new (window.AudioContext || window.webkitAudioContext)();
+      await toneContext.resume();
+      toneOscillator = toneContext.createOscillator();
+      toneGain = toneContext.createGain();
+      toneOscillator.type = 'sine';
+      toneOscillator.frequency.value = selectedToneHz;
+      toneGain.gain.value = 0;
+      toneOscillator.connect(toneGain).connect(toneContext.destination);
+      toneOscillator.start();
+      toneGain.gain.linearRampToValueAtTime(Number(els.toneVolume.value) / 100, toneContext.currentTime + .5);
+      toneStartedAt = performance.now();
+      toneDurationMs = durationMs;
+      els.stopToneButton.disabled = false;
+      [...els.durationButtons.querySelectorAll('button')].forEach(button => {
+        const buttonDuration = button.dataset.playDuration === 'unlimited' ? null : Number(button.dataset.playDuration);
+        button.classList.toggle('active', buttonDuration === durationMs);
+      });
+      toneTicker = setInterval(updateToneTimer, 250);
+      updateToneTimer();
+    }
+
+    function stopTone(completed = false) {
+      if (!toneContext || !toneOscillator) return;
+      const context = toneContext, oscillator = toneOscillator, gain = toneGain;
+      toneContext = toneOscillator = toneGain = null;
+      clearInterval(toneTicker); toneTicker = null;
+      gain.gain.cancelScheduledValues(context.currentTime);
+      gain.gain.setValueAtTime(gain.gain.value, context.currentTime);
+      gain.gain.linearRampToValueAtTime(0, context.currentTime + .25);
+      oscillator.stop(context.currentTime + .27);
+      setTimeout(() => context.close(), 350);
+      els.stopToneButton.disabled = true;
+      [...els.durationButtons.querySelectorAll('button')].forEach(button => button.classList.remove('active'));
+      els.cycleLabel.textContent = completed ? 'Reprodução concluída' : 'Reprodução parada';
+      if (!completed) els.cycleTimer.textContent = formatPlaybackTime(Math.floor((performance.now() - toneStartedAt) / 1000));
+    }
+
+    function updateToneTimer() {
+      if (!toneOscillator) return;
+      const elapsedMs = performance.now() - toneStartedAt;
+      const elapsedSeconds = Math.floor(elapsedMs / 1000);
+      if (toneDurationMs !== null && elapsedMs >= toneDurationMs) {
+        els.cycleTimer.textContent = formatPlaybackTime(Math.floor(toneDurationMs / 1000));
+        stopTone(true);
+        return;
+      }
+      const limitLabel = toneDurationMs === null ? 'sem limite' : `de ${formatPlaybackTime(Math.floor(toneDurationMs / 1000))}`;
+      els.cycleLabel.textContent = `Tempo decorrido · ${limitLabel}`;
+      els.cycleTimer.textContent = formatPlaybackTime(elapsedSeconds);
+    }
+
+    function formatPlaybackTime(totalSeconds) {
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      return hours > 0
+        ? `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+        : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+
+    els.frequencyList.addEventListener('click', event => {
+      const favoriteButton = event.target.closest('[data-favorite]');
+      if (favoriteButton) { event.stopPropagation(); toggleFavorite(Number(favoriteButton.dataset.favorite)); return; }
+      const option = event.target.closest('[data-hz]');
+      if (option) selectTone(Number(option.dataset.hz));
+    });
+    els.frequencyList.addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && !event.target.matches('button')) {
+        event.preventDefault(); selectTone(Number(event.target.closest('[data-hz]')?.dataset.hz));
+      }
+    });
+    els.favoriteChips.addEventListener('click', event => {
+      const chip = event.target.closest('[data-chip]'); if (chip) selectTone(Number(chip.dataset.chip));
+    });
+    els.durationButtons.addEventListener('click', event => {
+      const button = event.target.closest('[data-play-duration]');
+      if (!button) return;
+      const duration = button.dataset.playDuration === 'unlimited' ? null : Number(button.dataset.playDuration);
+      startTone(duration);
+    });
+    els.stopToneButton.addEventListener('click', () => stopTone(false));
+    els.toneVolume.addEventListener('input', () => {
+      els.volumeValue.textContent = `${els.toneVolume.value}%`;
+      if (toneGain && toneContext) toneGain.gain.setTargetAtTime(Number(els.toneVolume.value) / 100, toneContext.currentTime, .03);
+    });
+
+    renderFrequencyList();
+    renderFavorites();
+    selectTone(852);
+
+    let audioContext, analyser, stream, source, animationId;
+    let smoothedFrequency = null;
+    let test = { active: false, startedAt: 0, lastSampleAt: 0, samples: [] };
+    const ctx = els.canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.width = Math.round(rect.width * dpr);
+      els.canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function setStatus(kind, text) {
+      els.status.className = `status${kind ? ` ${kind}` : ''}`;
+      els.statusText.textContent = text;
+    }
+
+    function showError(message) {
+      els.error.textContent = message;
+      els.error.classList.toggle('show', Boolean(message));
+    }
+
+    async function start() {
+      showError('');
+      els.toggle.disabled = true;
+      els.toggle.textContent = 'Solicitando microfone…';
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador não oferece acesso ao microfone. Abra a página no Chrome ou Safari atualizado.');
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false
+        });
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        await audioContext.resume();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 32768;
+        analyser.smoothingTimeConstant = 0.72;
+        analyser.minDecibels = -100;
+        analyser.maxDecibels = -20;
+        source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+        els.toggle.disabled = false;
+        els.toggle.textContent = 'Parar análise';
+        els.toggle.classList.add('stop');
+        smoothedFrequency = null;
+        resizeCanvas();
+        analyse();
+        return true;
+      } catch (err) {
+        els.toggle.disabled = false;
+        els.toggle.textContent = 'Tentar novamente';
+        if (err.name === 'NotAllowedError') showError('O acesso ao microfone foi bloqueado. Libere a permissão do microfone nas configurações do navegador e tente novamente.');
+        else if (err.name === 'NotFoundError') showError('Nenhum microfone foi encontrado neste aparelho.');
+        else showError(err.message || 'Não foi possível iniciar a análise.');
+        return false;
+      }
+    }
+
+    function stop() {
+      if (test.active) cancelTest();
+      cancelAnimationFrame(animationId);
+      stream?.getTracks().forEach(track => track.stop());
+      source?.disconnect();
+      audioContext?.close();
+      audioContext = analyser = stream = source = null;
+      els.toggle.textContent = 'Iniciar análise';
+      els.toggle.classList.remove('stop');
+      els.frequency.textContent = '—';
+      els.levelText.textContent = '— dB';
+      els.meterFill.style.width = '0%';
+      setStatus('', 'Análise pausada');
+      drawIdle();
+    }
+
+    async function beginTest() {
+      if (test.active) { cancelTest(); return; }
+      if (!analyser) {
+        const started = await start();
+        if (!started) return;
+      }
+      test = { active: true, startedAt: performance.now(), lastSampleAt: 0, samples: [] };
+      els.result.classList.remove('show');
+      els.progressFill.style.width = '0%';
+      els.elapsedTimer.textContent = '00:00';
+      els.remainingTimer.textContent = '01:00';
+      els.testState.textContent = 'Em andamento';
+      els.testButton.textContent = 'Cancelar teste';
+      els.testButton.classList.add('running');
+    }
+
+    function cancelTest() {
+      test.active = false;
+      els.elapsedTimer.textContent = '00:00';
+      els.remainingTimer.textContent = '01:00';
+      els.testState.textContent = 'Cancelado';
+      els.progressFill.style.width = '0%';
+      els.testButton.textContent = 'Começar teste de 1 minuto';
+      els.testButton.classList.remove('running');
+    }
+
+    function updateTest(now, validFrequency) {
+      if (!test.active) return;
+      const elapsed = now - test.startedAt;
+      const remaining = Math.max(0, 60000 - elapsed);
+      const elapsedSeconds = Math.min(60, Math.floor(elapsed / 1000));
+      const remainingSeconds = Math.max(0, 60 - elapsedSeconds);
+      els.elapsedTimer.textContent = `00:${String(elapsedSeconds).padStart(2, '0')}`;
+      els.remainingTimer.textContent = remainingSeconds === 60 ? '01:00' : `00:${String(remainingSeconds).padStart(2, '0')}`;
+      els.progressFill.style.width = `${Math.min(100, elapsed / 60000 * 100)}%`;
+      if (validFrequency && now - test.lastSampleAt >= 200) {
+        test.samples.push(validFrequency);
+        test.lastSampleAt = now;
+      }
+      if (elapsed >= 60000) finishTest();
+    }
+
+    function finishTest() {
+      const samples = test.samples.slice();
+      test.active = false;
+      els.elapsedTimer.textContent = '01:00';
+      els.remainingTimer.textContent = '00:00';
+      els.testState.textContent = 'Concluído';
+      els.progressFill.style.width = '100%';
+      els.testButton.textContent = 'Refazer teste de 1 minuto';
+      els.testButton.classList.remove('running');
+      if (samples.length < 25) {
+        showError('O teste terminou, mas não houve sinal estável suficiente. Aproxime o microfone e tente novamente.');
+        return;
+      }
+      const average = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+      const minimum = Math.min(...samples), maximum = Math.max(...samples);
+      const variation = maximum - minimum;
+      const target = Number(els.target.value) || 852;
+      const delta = average - target;
+      els.average.textContent = average.toFixed(2).replace('.', ',');
+      els.minimum.textContent = `${minimum.toFixed(1).replace('.', ',')} Hz`;
+      els.maximum.textContent = `${maximum.toFixed(1).replace('.', ',')} Hz`;
+      els.variation.textContent = `${variation.toFixed(1).replace('.', ',')} Hz`;
+      els.meaningText.textContent = Math.abs(delta) <= Math.max(1, Number(els.tolerance.value) || 3)
+        ? `A média ficou dentro do alvo de ${target.toFixed(0)} Hz, com diferença de apenas ${Math.abs(delta).toFixed(2).replace('.', ',')} Hz.`
+        : `A média ficou ${Math.abs(delta).toFixed(2).replace('.', ',')} Hz ${delta < 0 ? 'abaixo' : 'acima'} do alvo de ${target.toFixed(0)} Hz.`;
+      compareWithReferences(average);
+      els.result.classList.add('show');
+      els.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function compareWithReferences(frequency) {
+      const reference = frequencyReferences.reduce((best, item) =>
+        Math.abs(item.hz - frequency) < Math.abs(best.hz - frequency) ? item : best
+      );
+      const difference = Math.abs(reference.hz - frequency);
+      const label = difference <= 1 ? 'Correspondência exata' : difference <= 5 ? 'Correspondência próxima' : 'Referência mais próxima';
+      els.referenceFrequency.textContent = `${String(reference.hz).replace('.', ',')} Hz`;
+      els.matchBadge.textContent = label;
+      els.referenceTitle.textContent = reference.title;
+      els.referenceClaim.textContent = `${reference.claim} Diferença da média medida: ${difference.toFixed(2).replace('.', ',')} Hz.`;
+      els.referenceEvidence.textContent = `Evidência: ${reference.evidence}`;
+    }
+
+    function peakFrequency(data, sampleRate, fftSize) {
+      const binHz = sampleRate / fftSize;
+      const first = Math.ceil(20 / binHz);
+      const last = Math.min(data.length - 2, Math.floor(2000 / binHz));
+      let index = first;
+      for (let i = first + 1; i <= last; i++) if (data[i] > data[index]) index = i;
+      const peakDb = data[index];
+      if (peakDb < -72) return { hz: null, db: peakDb, index, binHz };
+
+      const a = data[index - 1], b = data[index], c = data[index + 1];
+      const divisor = a - 2 * b + c;
+      const offset = divisor ? 0.5 * (a - c) / divisor : 0;
+      return { hz: (index + Math.max(-.5, Math.min(.5, offset))) * binHz, db: peakDb, index, binHz };
+    }
+
+    function analyse() {
+      const data = new Float32Array(analyser.frequencyBinCount);
+      analyser.getFloatFrequencyData(data);
+      const peak = peakFrequency(data, audioContext.sampleRate, analyser.fftSize);
+      const level = Math.max(-100, Math.min(-20, peak.db));
+      els.meterFill.style.width = `${Math.max(0, Math.min(100, (level + 90) / 70 * 100))}%`;
+      els.levelText.textContent = `${Math.round(level)} dB`;
+
+      if (peak.hz) {
+        smoothedFrequency = smoothedFrequency == null ? peak.hz : smoothedFrequency * .78 + peak.hz * .22;
+        els.frequency.textContent = smoothedFrequency.toFixed(1).replace('.', ',');
+        const target = Number(els.target.value) || 852;
+        const tolerance = Math.max(1, Number(els.tolerance.value) || 3);
+        const delta = Math.abs(smoothedFrequency - target);
+        if (delta <= tolerance) setStatus('good', `Correto · diferença de ${delta.toFixed(1).replace('.', ',')} Hz`);
+        else if (delta <= tolerance * 3) setStatus('near', `Próximo · diferença de ${delta.toFixed(1).replace('.', ',')} Hz`);
+        else setStatus('off', smoothedFrequency < target ? 'Abaixo do alvo' : 'Acima do alvo');
+      } else {
+        smoothedFrequency = null;
+        els.frequency.textContent = '—';
+        setStatus('', 'Aproxime o microfone da fonte');
+      }
+
+      updateTest(performance.now(), peak.hz ? smoothedFrequency : null);
+
+      drawSpectrum(data, peak);
+      animationId = requestAnimationFrame(analyse);
+    }
+
+    function drawSpectrum(data, peak) {
+      const width = els.canvas.clientWidth, height = els.canvas.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#061017'; ctx.fillRect(0, 0, width, height);
+
+      const minHz = 20, maxHz = 2000;
+      const xFor = hz => (Math.log(hz / minHz) / Math.log(maxHz / minHz)) * width;
+      const binHz = audioContext.sampleRate / analyser.fftSize;
+
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(200,231,239,.10)'; ctx.fillStyle = '#78919a'; ctx.font = '11px system-ui';
+      [20, 40, 100, 200, 500, 852, 1000, 2000].forEach(hz => {
+        const x = xFor(hz);
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height - 19); ctx.stroke();
+        ctx.textAlign = hz === 20 ? 'left' : hz === 2000 ? 'right' : 'center';
+        ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : String(hz), x, height - 5);
+      });
+
+      const target = Number(els.target.value) || 852;
+      if (target >= minHz && target <= maxHz) {
+        const tx = xFor(target);
+        ctx.strokeStyle = 'rgba(255,204,102,.65)'; ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(tx, 8); ctx.lineTo(tx, height - 21); ctx.stroke(); ctx.setLineDash([]);
+      }
+
+      const gradient = ctx.createLinearGradient(0, 0, width, 0);
+      gradient.addColorStop(0, '#319bb7'); gradient.addColorStop(.6, '#53e3d1'); gradient.addColorStop(1, '#9cf1b8');
+      ctx.strokeStyle = gradient; ctx.lineWidth = 2; ctx.beginPath();
+      const start = Math.ceil(minHz / binHz), end = Math.floor(maxHz / binHz);
+      for (let i = start; i <= end; i++) {
+        const hz = i * binHz, x = xFor(hz);
+        const y = Math.max(4, Math.min(height - 22, ((-20 - data[i]) / 80) * (height - 28)));
+        if (i === start) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      if (peak.hz && peak.hz >= minHz && peak.hz <= maxHz) {
+        const px = xFor(peak.hz), py = Math.max(4, ((-20 - peak.db) / 80) * (height - 28));
+        ctx.fillStyle = '#f2fbfc'; ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function drawIdle() {
+      resizeCanvas();
+      const width = els.canvas.clientWidth, height = els.canvas.clientHeight;
+      ctx.clearRect(0, 0, width, height); ctx.fillStyle = '#061017'; ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(83,227,209,.26)'; ctx.lineWidth = 2; ctx.beginPath();
+      for (let x = 0; x <= width; x += 4) {
+        const y = height / 2 + Math.sin(x * .045) * 7 * Math.exp(-Math.pow((x - width / 2) / (width * .33), 2));
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#78919a'; ctx.font = '14px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('Inicie a análise para ver o espectro', width / 2, height / 2 + 34);
+    }
+
+    els.toggle.addEventListener('click', () => analyser ? stop() : start());
+    els.testButton.addEventListener('click', beginTest);
+    window.addEventListener('resize', () => analyser ? resizeCanvas() : drawIdle());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && analyser) stop();
+      if (document.hidden && toneOscillator) stopTone();
+    });
+    drawIdle();
+  </script>
+</body>
+</html>
+
