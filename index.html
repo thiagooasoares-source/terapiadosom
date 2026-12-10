@@ -281,7 +281,7 @@
         <div class="cycle-display"><span id="cycleLabel">Tempo de reprodução</span><strong id="cycleTimer">00:00</strong></div>
         <button id="stopToneButton" class="stop-tone" type="button" disabled>Parar</button>
       </div>
-      <audio id="toneAudio" loop playsinline preload="auto"></audio>
+      <audio id="toneAudio" loop playsinline webkit-playsinline preload="auto"></audio>
 
       <div class="volume-control">
         <div class="volume-row"><span>Volume do gerador</span><strong id="volumeValue">12%</strong></div>
@@ -501,6 +501,7 @@
         await els.toneAudio.play();
         toneStartedAt = performance.now();
         toneDurationMs = durationMs;
+        updateMediaSession();
         els.stopToneButton.disabled = false;
         [...els.durationButtons.querySelectorAll('button')].forEach(button => {
           const buttonDuration = button.dataset.playDuration === 'unlimited' ? null : Number(button.dataset.playDuration);
@@ -520,6 +521,7 @@
       if (els.toneAudio.paused && !toneTicker) return;
       els.toneAudio.pause();
       els.toneAudio.currentTime = 0;
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
       clearInterval(toneTicker); toneTicker = null;
       els.stopToneButton.disabled = true;
       [...els.durationButtons.querySelectorAll('button')].forEach(button => button.classList.remove('active'));
@@ -542,8 +544,10 @@
     }
 
     function createToneWavUrl(frequency) {
-      const sampleRate = 44100;
-      const seconds = 10;
+      // Cinco minutos e um número inteiro de ciclos para todas as frequências
+      // da lista evitam o estalo/corte que existia no antigo loop de 10 segundos.
+      const sampleRate = 22050;
+      const seconds = 300;
       const sampleCount = sampleRate * seconds;
       const dataLength = sampleCount * 2;
       const buffer = new ArrayBuffer(44 + dataLength);
@@ -558,6 +562,34 @@
         view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * frequency * i / sampleRate) * amplitude), true);
       }
       return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+    }
+
+    function updateMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      if (typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${formatHz(selectedToneHz)} · Tom senoidal`,
+          artist: 'Terapia do Som',
+          album: toneDurationMs === null ? 'Reprodução sem limite' : 'Gerador de frequências'
+        });
+      }
+      navigator.mediaSession.playbackState = els.toneAudio.paused ? 'paused' : 'playing';
+    }
+
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler('play', async () => {
+          await els.toneAudio.play();
+          navigator.mediaSession.playbackState = 'playing';
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          els.toneAudio.pause();
+          navigator.mediaSession.playbackState = 'paused';
+        });
+        navigator.mediaSession.setActionHandler('stop', () => stopTone(false));
+      } catch (_) {
+        // Alguns navegadores oferecem Media Session sem todos os controles.
+      }
     }
 
     function showToneError(message) {
@@ -872,7 +904,6 @@
     window.addEventListener('resize', () => analyser ? resizeCanvas() : drawIdle());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && analyser) stop();
-      if (document.hidden && !els.toneAudio.paused) stopTone();
     });
     drawIdle();
   </script>
