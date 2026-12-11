@@ -73,6 +73,11 @@
     .section-heading p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.4; }
     .loop-badge { padding: 6px 9px; border-radius: 999px; color: var(--cyan); background: var(--cyan-soft); font-size: .72rem; font-weight: 800; white-space: nowrap; }
     .favorites-wrap { margin-top: 16px; }
+    .focus-track { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 11px; width: 100%; margin: 16px 0 0; padding: 13px 14px; border: 1px solid rgba(255,204,102,.42); border-radius: 15px; background: linear-gradient(135deg, rgba(255,204,102,.13), rgba(83,227,209,.08)); color: var(--text); text-align: left; box-shadow: none; }
+    .focus-track .focus-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: rgba(255,204,102,.15); color: var(--amber); font-size: 1.05rem; }
+    .focus-track strong, .focus-track span { display: block; }
+    .focus-track strong { font-size: .9rem; }
+    .focus-track span { margin-top: 2px; color: var(--muted); font-size: .76rem; line-height: 1.35; }
     .favorites-label { color: var(--muted); font-size: .76rem; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
     .favorite-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
     .favorite-chip { width: auto; min-height: 36px; margin: 0; padding: 7px 11px; border: 1px solid rgba(83,227,209,.34); border-radius: 999px; background: transparent; color: var(--cyan); box-shadow: none; font-size: .82rem; }
@@ -81,6 +86,8 @@
     .selected-frequency { color: var(--cyan); font-size: 2.1rem; line-height: 1; font-weight: 820; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
     .selected-tone h3 { margin: 8px 0 5px; font-size: 1rem; }
     .selected-tone p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+    .noise-profile { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; padding: 7px 10px; border: 1px solid rgba(83,227,209,.24); border-radius: 999px; color: var(--cyan); background: rgba(3,12,17,.28); font-size: .76rem; font-weight: 720; }
+    .noise-profile::before { content: '≈'; font-size: 1rem; }
     .duration-buttons { display: grid; gap: 8px; margin-top: 14px; }
     .duration-buttons button { margin: 0; min-height: 49px; padding: 10px; font-size: .9rem; }
     .duration-buttons button.active { background: var(--cyan); color: #04201d; border-color: var(--cyan); }
@@ -257,9 +264,14 @@
 
     <section class="card tone-panel">
       <div class="section-heading">
-        <div><h2>Gerador de tons</h2><p>Escolha uma frequência, reproduza e teste a saída da caixa.</p></div>
+        <div><h2>Terapia do Som</h2><p>Tons contínuos com ambientes de ruído suave. Escolha uma faixa e teste a saída da caixa.</p></div>
         <span class="loop-badge">5 min · 15 min · sem limite</span>
       </div>
+
+      <button id="focusTrackButton" class="focus-track" type="button" aria-label="Selecionar faixa para foco em 40 Hz">
+        <span class="focus-icon">◎</span>
+        <span><strong>Faixa para foco · 40 Hz</strong><span>Ruído branco claro e constante para reduzir distrações.</span></span>
+      </button>
 
       <div class="favorites-wrap">
         <div class="favorites-label">Favoritos</div>
@@ -270,6 +282,7 @@
         <div id="selectedFrequency" class="selected-frequency">852 Hz</div>
         <h3 id="selectedTitle">Solfeggio — intuição</h3>
         <p id="selectedClaim">É associada a intuição, clareza mental, sabedoria e ordem espiritual. Alegação sem comprovação científica.</p>
+        <div id="selectedNoise" class="noise-profile">Ruído branco aéreo suave</div>
       </div>
 
       <div id="durationButtons" class="duration-buttons">
@@ -290,7 +303,7 @@
 
       <div id="frequencyList" class="frequency-list" aria-label="Frequências disponíveis"></div>
       <p id="toneError" class="tone-error" role="alert"></p>
-      <p class="tone-warning">Comece com volume baixo. Tons contínuos podem ficar desconfortáveis; pare se sentir dor, pressão, zumbido ou tontura. Na reprodução sem limite, mantenha a página aberta; a tela pode ser bloqueada. Alguns celulares ainda podem suspender o áudio para economizar bateria.</p>
+      <p class="tone-warning">O ruído ambiente fica abaixo do tom principal para que a frequência continue mensurável. Comece com volume baixo e pare se sentir dor, pressão, zumbido ou tontura. Na reprodução sem limite, mantenha a página aberta; a tela pode ser bloqueada.</p>
     </section>
 
     <section class="card reading" aria-live="polite">
@@ -415,7 +428,8 @@
     Object.assign(els, {
       favoriteChips: document.querySelector('#favoriteChips'), frequencyList: document.querySelector('#frequencyList'),
       selectedFrequency: document.querySelector('#selectedFrequency'), selectedTitle: document.querySelector('#selectedTitle'),
-      selectedClaim: document.querySelector('#selectedClaim'), durationButtons: document.querySelector('#durationButtons'),
+      selectedClaim: document.querySelector('#selectedClaim'), selectedNoise: document.querySelector('#selectedNoise'),
+      focusTrackButton: document.querySelector('#focusTrackButton'), durationButtons: document.querySelector('#durationButtons'),
       stopToneButton: document.querySelector('#stopToneButton'),
       cycleLabel: document.querySelector('#cycleLabel'), cycleTimer: document.querySelector('#cycleTimer'),
       toneVolume: document.querySelector('#toneVolume'), volumeValue: document.querySelector('#volumeValue'),
@@ -423,20 +437,20 @@
     });
 
     const frequencyReferences = [
-      { hz: 40, title: 'Estimulação auditiva gama', claim: 'É associada a atenção, memória e sincronização de atividade cerebral gama.', evidence: 'Há pesquisa preliminar, inclusive em cognição, mas não é um tratamento médico estabelecido.' },
-      { hz: 111, title: 'Meditação', claim: 'É divulgada para meditação, endorfinas e estados alterados de consciência.', evidence: 'Associação popular com evidência científica insuficiente.' },
-      { hz: 136.1, title: 'Frequência OM', claim: 'É associada a relaxamento, meditação e práticas espirituais.', evidence: 'Associação espiritual; não há efeito terapêutico específico comprovado.' },
-      { hz: 174, title: 'Solfeggio — aterramento', claim: 'É divulgada para segurança, aterramento e alívio da dor.', evidence: 'Alegação Solfeggio sem comprovação científica específica.' },
-      { hz: 285, title: 'Solfeggio — regeneração', claim: 'É divulgada para regeneração de tecidos e recuperação física.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 396, title: 'Solfeggio — libertação', claim: 'É associada à libertação de medo e culpa.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 417, title: 'Solfeggio — mudança', claim: 'É associada a mudanças e superação de experiências passadas.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 432, title: 'Afinação alternativa', claim: 'É divulgada como afinação natural, relaxante e conectada à natureza.', evidence: 'Existem estudos pequenos, mas nenhuma evidência robusta de propriedade especial.' },
-      { hz: 440, title: 'Afinação musical padrão', claim: 'É a referência internacional mais usada para afinar a nota Lá.', evidence: 'É uma convenção musical; nenhum efeito mental especial é conhecido.' },
-      { hz: 528, title: 'Solfeggio — transformação', claim: 'É chamada de “frequência do amor” e associada a transformação e reparação do DNA.', evidence: 'As alegações de cura e reparação do DNA não têm evidência robusta.' },
-      { hz: 639, title: 'Solfeggio — relacionamentos', claim: 'É associada a empatia, comunicação e harmonia nos relacionamentos.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 741, title: 'Solfeggio — expressão', claim: 'É associada a limpeza, “desintoxicação” e expressão pessoal.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 852, title: 'Solfeggio — intuição', claim: 'É associada a intuição, clareza mental, sabedoria e ordem espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.' },
-      { hz: 963, title: 'Solfeggio — consciência', claim: 'É associada a consciência elevada, glândula pineal e conexão espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.' }
+      { hz: 40, title: 'Foco — atividade gama', claim: 'É associada a atenção, memória e sincronização de atividade cerebral gama.', evidence: 'Há pesquisa preliminar, mas não é um tratamento médico estabelecido.', noise: 'focus', noiseLevel: .060, noiseLabel: 'Ruído branco claro para foco' },
+      { hz: 111, title: 'Meditação', claim: 'É divulgada para meditação, endorfinas e estados alterados de consciência.', evidence: 'Associação popular com evidência científica insuficiente.', noise: 'pink', noiseLevel: .045, noiseLabel: 'Ruído rosa macio para meditação' },
+      { hz: 136.1, title: 'Frequência OM', claim: 'É associada a relaxamento, meditação e práticas espirituais.', evidence: 'Associação espiritual; não há efeito terapêutico específico comprovado.', noise: 'brown', noiseLevel: .050, noiseLabel: 'Ruído marrom profundo e suave' },
+      { hz: 174, title: 'Solfeggio — aterramento', claim: 'É divulgada para segurança, aterramento e alívio da dor.', evidence: 'Alegação Solfeggio sem comprovação científica específica.', noise: 'brown', noiseLevel: .050, noiseLabel: 'Ruído marrom de aterramento' },
+      { hz: 285, title: 'Solfeggio — regeneração', claim: 'É divulgada para regeneração de tecidos e recuperação física.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'pink', noiseLevel: .043, noiseLabel: 'Ruído rosa restaurador suave' },
+      { hz: 396, title: 'Solfeggio — libertação', claim: 'É associada à libertação de medo e culpa.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'water', noiseLevel: .048, noiseLabel: 'Cachoeira leve para desacelerar' },
+      { hz: 417, title: 'Solfeggio — mudança', claim: 'É associada a mudanças e superação de experiências passadas.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'airy', noiseLevel: .043, noiseLabel: 'Ruído branco arejado e leve' },
+      { hz: 432, title: 'Relaxamento — afinação alternativa', claim: 'É divulgada como afinação natural, relaxante e conectada à natureza.', evidence: 'Existem estudos pequenos, mas nenhuma evidência robusta de propriedade especial.', noise: 'water', noiseLevel: .052, noiseLabel: 'Cachoeira suave para relaxamento' },
+      { hz: 440, title: 'Afinação musical padrão', claim: 'É a referência internacional mais usada para afinar a nota Lá.', evidence: 'É uma convenção musical; nenhum efeito mental especial é conhecido.', noise: 'white', noiseLevel: .035, noiseLabel: 'Ruído branco neutro e discreto' },
+      { hz: 528, title: 'Solfeggio — transformação', claim: 'É chamada de “frequência do amor” e associada a transformação e reparação do DNA.', evidence: 'As alegações de cura e reparação do DNA não têm evidência robusta.', noise: 'pink', noiseLevel: .044, noiseLabel: 'Ruído rosa quente e envolvente' },
+      { hz: 639, title: 'Solfeggio — relacionamentos', claim: 'É associada a empatia, comunicação e harmonia nos relacionamentos.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'pink', noiseLevel: .040, noiseLabel: 'Ruído rosa acolhedor e suave' },
+      { hz: 741, title: 'Solfeggio — expressão', claim: 'É associada a limpeza, “desintoxicação” e expressão pessoal.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'airy', noiseLevel: .044, noiseLabel: 'Ruído branco aéreo para clareza' },
+      { hz: 852, title: 'Solfeggio — intuição', claim: 'É associada a intuição, clareza mental, sabedoria e ordem espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'airy', noiseLevel: .040, noiseLabel: 'Ruído branco aéreo suave' },
+      { hz: 963, title: 'Solfeggio — consciência', claim: 'É associada a consciência elevada, glândula pineal e conexão espiritual.', evidence: 'Alegação Solfeggio sem comprovação científica.', noise: 'airy', noiseLevel: .038, noiseLabel: 'Ruído branco luminoso e sutil' }
     ];
 
     let selectedToneHz = 852;
@@ -455,7 +469,7 @@
       els.frequencyList.innerHTML = frequencyReferences.map(item => `
         <div class="freq-option${item.hz === selectedToneHz ? ' selected' : ''}" data-hz="${item.hz}" role="button" tabindex="0" aria-label="Selecionar ${item.hz} Hz">
           <span class="freq-hz">${String(item.hz).replace('.', ',')} Hz</span>
-          <span class="freq-copy"><strong>${item.title}</strong><span>${shortClaim(item)}</span></span>
+          <span class="freq-copy"><strong>${item.title}</strong><span>${shortClaim(item)} · ${item.noiseLabel}</span></span>
           <button class="favorite${favorites.has(item.hz) ? ' active' : ''}" type="button" data-favorite="${item.hz}" aria-label="${favorites.has(item.hz) ? 'Remover dos' : 'Adicionar aos'} favoritos">${favorites.has(item.hz) ? '★' : '☆'}</button>
         </div>`).join('');
     }
@@ -475,6 +489,7 @@
       els.selectedFrequency.textContent = formatHz(hz);
       els.selectedTitle.textContent = item.title;
       els.selectedClaim.textContent = `${item.claim} ${item.evidence}`;
+      els.selectedNoise.textContent = item.noiseLabel;
       if (!els.toneAudio.paused) stopTone(false);
       renderFrequencyList();
       updateToneTimer();
@@ -492,7 +507,7 @@
       clearToneError();
       try {
         if (toneObjectUrl) URL.revokeObjectURL(toneObjectUrl);
-        toneObjectUrl = createToneWavUrl(selectedToneHz);
+        toneObjectUrl = createToneWavUrl(referenceFor(selectedToneHz));
         els.toneAudio.src = toneObjectUrl;
         els.toneAudio.loop = true;
         els.toneAudio.muted = false;
@@ -543,7 +558,7 @@
       els.cycleTimer.textContent = formatPlaybackTime(elapsedSeconds);
     }
 
-    function createToneWavUrl(frequency) {
+    function createToneWavUrl(item) {
       // Cinco minutos e um número inteiro de ciclos para todas as frequências
       // da lista evitam o estalo/corte que existia no antigo loop de 10 segundos.
       const sampleRate = 22050;
@@ -558,8 +573,27 @@
       view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
       view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeText(36, 'data'); view.setUint32(40, dataLength, true);
       const amplitude = 0.25 * 32767;
+      let randomState = (Math.round(item.hz * 1000) ^ 0x9e3779b9) >>> 0;
+      let low = 0, veryLow = 0, previousWhite = 0;
+      const nextWhite = () => {
+        randomState ^= randomState << 13; randomState ^= randomState >>> 17; randomState ^= randomState << 5;
+        return ((randomState >>> 0) / 2147483648) - 1;
+      };
       for (let i = 0; i < sampleCount; i++) {
-        view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * frequency * i / sampleRate) * amplitude), true);
+        const white = nextWhite();
+        low = low * .96 + white * .04;
+        veryLow = veryLow * .995 + white * .005;
+        let noise;
+        if (item.noise === 'focus') noise = white * .82 + (white - low) * .18;
+        else if (item.noise === 'pink') noise = white * .22 + low * 1.75 + veryLow * .45;
+        else if (item.noise === 'brown') noise = low * 1.35 + veryLow * 2.8;
+        else if (item.noise === 'water') noise = (white * .18 + low * 1.55 + veryLow * .75) * (.88 + .12 * Math.sin(2 * Math.PI * .07 * i / sampleRate));
+        else if (item.noise === 'airy') noise = (white - low * .82) * .72 + (white - previousWhite) * .10;
+        else noise = white;
+        previousWhite = white;
+        const tone = Math.sin(2 * Math.PI * item.hz * i / sampleRate) * amplitude;
+        const mixed = tone + noise * item.noiseLevel * 32767;
+        view.setInt16(44 + i * 2, Math.round(Math.max(-32767, Math.min(32767, mixed))), true);
       }
       return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
     }
@@ -568,9 +602,9 @@
       if (!('mediaSession' in navigator)) return;
       if (typeof MediaMetadata !== 'undefined') {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: `${formatHz(selectedToneHz)} · Tom senoidal`,
+          title: `${formatHz(selectedToneHz)} · ${referenceFor(selectedToneHz).title}`,
           artist: 'Terapia do Som',
-          album: toneDurationMs === null ? 'Reprodução sem limite' : 'Gerador de frequências'
+          album: referenceFor(selectedToneHz).noiseLabel
         });
       }
       navigator.mediaSession.playbackState = els.toneAudio.paused ? 'paused' : 'playing';
@@ -625,6 +659,7 @@
     els.favoriteChips.addEventListener('click', event => {
       const chip = event.target.closest('[data-chip]'); if (chip) selectTone(Number(chip.dataset.chip));
     });
+    els.focusTrackButton.addEventListener('click', () => selectTone(40));
     els.durationButtons.addEventListener('click', event => {
       const button = event.target.closest('[data-play-duration]');
       if (!button) return;
